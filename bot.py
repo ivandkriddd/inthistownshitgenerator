@@ -10,6 +10,7 @@ import requests
 import edge_tts
 from groq import Groq
 from faster_whisper import WhisperModel
+from PIL import Image
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
@@ -130,7 +131,16 @@ def build_video(scene_imgs, audio_file="voice.mp3", ass_file="captions.ass", out
             f.write(f"file '{c}'\n")
     subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "concat.txt", "-c", "copy", "bg.mp4"], check=True)
 
-    chars = glob.glob("characters/*.png")
+    raw_chars = glob.glob("characters/*")
+    chars = []
+    for idx, c in enumerate(raw_chars):
+        try:
+            clean_path = f"clean_char_{idx}.png"
+            Image.open(c).convert("RGBA").save(clean_path, "PNG")
+            chars.append(clean_path)
+        except Exception as e:
+            print(f"Skipping invalid character file {c}:", e)
+
     if len(chars) >= 2:
         selected = random.sample(chars, min(len(chars), 3))
         inputs = ["-y", "-stream_loop", "-1", "-i", "bg.mp4"]
