@@ -2,7 +2,6 @@ groq
 requests
 edge-tts
 faster-whisper
-pillow
-playwright
 google-api-python-client
 google-auth-oauthlib
+
