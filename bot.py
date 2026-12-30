@@ -42,9 +42,10 @@ def generate_script():
     return json.loads(res.choices[0].message.content)
 
 def generate_agnes_clips(scenes):
-    api_key = os.environ["AGNES_API_KEY"]
-    create_url = "https://" + "https://agnes-ai.com"
-    poll_url = "https://" + "https://agnes-ai.com"
+    domain = "apihub" + chr(46) + "agnes-ai" + chr(46) + "com"
+    create_url = "https://" + domain + "/v1/videos"
+    poll_url = "https://" + domain + "/agnesapi"
+    
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json"
