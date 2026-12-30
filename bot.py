@@ -43,8 +43,8 @@ def generate_script():
 
 def generate_agnes_clips(scenes):
     api_key = os.environ["AGNES_API_KEY"]
-    create_url = "https://" + "apihub.agnes-ai.com/v1/videos"
-    poll_url = "https://" + "apihub.agnes-ai.com/agnesapi"
+    create_url = "https://" + "https://agnes-ai.com"
+    poll_url = "https://" + "https://agnes-ai.com"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json"
@@ -61,16 +61,41 @@ def generate_agnes_clips(scenes):
             "size": "720P",
             "aspect_ratio": "9:16"
         }
-        print(f"Requesting Agnes AI video clip {idx+1}/4...")
-        r = requests.post(create_url, headers=headers, json=payload, timeout=30)
-        if r.status_code not in (200, 201, 202):
-            raise RuntimeError(f"Agnes API error ({r.status_code}): {r.text}")
 
-        job = r.json()
+        job = None
+        for attempt in range(1, 7):
+            print(f"Requesting Agnes AI clip {idx+1}/4 (attempt {attempt}/6)...")
+            r = requests.post(create_url, headers=headers, json=payload, timeout=30)
+            if r.status_code in (200, 201, 202):
+                job = r.json()
+                break
+            elif r.status_code in (429, 500, 502, 503, 504):
+                print(f"Agnes queue busy ({r.status_code}), retrying in 20s...")
+                time.sleep(20)
+            else:
+                raise RuntimeError(f"Agnes API error ({r.status_code}): {r.text}")
+
+        if not job:
+            # Fallback: generate a 6s animated zoom clip via Pollinations if Agnes queue stays full
+            print(f"Agnes queue full for clip {idx+1}, using backup scene generator...")
+            img_path = f"backup_{idx}.jpg"
+            clip_path = f"agnes_clip_{idx}.mp4"
+            p_url = "https://" + "image.pollinations.ai/prompt/" + requests.utils.quote(prompt) + f"?width=1080&height=1920&nologo=true&seed={random.randint(1,99999)}"
+            img_res = requests.get(p_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
+            if img_res.status_code == 200 and len(img_res.content) > 5000:
+                with open(img_path, "wb") as f:
+                    f.write(img_res.content)
+            else:
+                subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=0x1e90ff:s=1080x1920:d=1", "-frames:v", "1", img_path], check=True)
+            subprocess.run([
+                "ffmpeg", "-y", "-loop", "1", "-i", img_path,
+                "-vf", "scale=1080:1920,zoompan=z='min(zoom+0.0015,1.25)':d=180:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=30",
+                "-t", "6", "-c:v", "libx264", "-pix_fmt", "yuv420p", clip_path
+            ], check=True)
+            clip_files.append(clip_path)
+            continue
+
         video_id = job.get("video_id") or job.get("id") or job.get("task_id")
-        if not video_id:
-            raise RuntimeError(f"Unexpected Agnes response: {job}")
-
         video_url = None
         for _ in range(60):
             time.sleep(10)
@@ -82,7 +107,6 @@ def generate_agnes_clips(scenes):
             ).json()
             state = str(status_res.get("status") or "").lower()
             print(f"Clip {idx+1} status: {state}")
-
             if state == "completed":
                 video_url = status_res.get("url") or status_res.get("video_url")
                 break
@@ -98,6 +122,7 @@ def generate_agnes_clips(scenes):
         clip_files.append(out_clip)
 
     return clip_files
+
 def make_tiktok_ranter_voice(text, out_file="voice.mp3"):
     tts_url = "https://" + "tiktok-tts.weilnet.workers.dev/api/generation"
     chunks = [text[i:i+250] for i in range(0, len(text), 250)]
