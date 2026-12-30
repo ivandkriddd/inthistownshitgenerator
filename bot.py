@@ -36,7 +36,7 @@ def generate_script():
         "'scenes' (a list of exactly 4 short visual prompts describing each part of the story in Roblox 3D game style)."
     )
     res = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         messages=[{"role": "user", "content": prompt}],
         response_format={"type": "json_object"}
     )
