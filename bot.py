@@ -43,7 +43,8 @@ def generate_script():
 
 def generate_agnes_clips(scenes):
     api_key = os.environ["AGNES_API_KEY"]
-    base_url = "https://" + "https://agnes-ai.com"
+    create_url = "https://" + "apihub.agnes-ai.com/v1/videos"
+    poll_url = "https://" + "apihub.agnes-ai.com/agnesapi"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json"
@@ -61,32 +62,31 @@ def generate_agnes_clips(scenes):
             "aspect_ratio": "9:16"
         }
         print(f"Requesting Agnes AI video clip {idx+1}/4...")
-        r = requests.post(base_url, headers=headers, json=payload, timeout=30)
+        r = requests.post(create_url, headers=headers, json=payload, timeout=30)
         if r.status_code not in (200, 201, 202):
             raise RuntimeError(f"Agnes API error ({r.status_code}): {r.text}")
 
         job = r.json()
-        task_id = job.get("id") or job.get("task_id") or job.get("data", {}).get("id")
-        if not task_id:
+        video_id = job.get("video_id") or job.get("id") or job.get("task_id")
+        if not video_id:
             raise RuntimeError(f"Unexpected Agnes response: {job}")
 
-        # Poll until video finishes rendering (up to 10 minutes per clip)
         video_url = None
         for _ in range(60):
             time.sleep(10)
-            status_res = requests.get(f"{base_url}/{task_id}", headers=headers, timeout=20).json()
-            state = str(status_res.get("status") or status_res.get("state") or "").lower()
+            status_res = requests.get(
+                poll_url,
+                params={"video_id": video_id, "model_name": "agnes-video-2.5-flash"},
+                headers={"Authorization": f"Bearer {api_key}"},
+                timeout=20
+            ).json()
+            state = str(status_res.get("status") or "").lower()
             print(f"Clip {idx+1} status: {state}")
 
-            if state in ("completed", "succeeded", "success", "done"):
-                video_url = (
-                    status_res.get("video_url")
-                    or status_res.get("url")
-                    or status_res.get("output", {}).get("video_url")
-                    or status_res.get("data", {}).get("video_url")
-                )
+            if state == "completed":
+                video_url = status_res.get("url") or status_res.get("video_url")
                 break
-            elif state in ("failed", "error", "canceled"):
+            elif state == "failed":
                 raise RuntimeError(f"Agnes clip {idx+1} failed: {status_res}")
 
         if not video_url:
