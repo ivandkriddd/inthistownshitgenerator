@@ -46,13 +46,28 @@ def generate_ai_backgrounds(scenes):
     img_files = []
     base_url = "https://image.pollinations" + ".ai/prompt/"
     for idx, scene in enumerate(scenes[:4]):
-        full_prompt = f"Roblox game screenshot style, {scene}, vibrant colors, high detail, 3d blocky avatar world"
+        full_prompt = f"Roblox game screenshot style, {scene}, vibrant colors, 3d blocky world"
         encoded = urllib.parse.quote(full_prompt)
-        url = f"{base_url}{encoded}?width=1080&height=1920&nologo=true&seed={random.randint(1, 99999)}"
+        url = f"{base_url}{encoded}?width=1080&height=1920&nologo=true&model=flux&seed={random.randint(1, 99999)}"
         out_path = f"scene_{idx}.jpg"
-        r = requests.get(url, timeout=45)
-        with open(out_path, "wb") as f:
-            f.write(r.content)
+        saved = False
+        try:
+            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
+            if r.status_code == 200 and r.headers.get("Content-Type", "").startswith("image/") and len(r.content) > 5000:
+                with open(out_path, "wb") as f:
+                    f.write(r.content)
+                saved = True
+        except Exception as e:
+            print(f"Scene {idx} download failed:", e)
+
+        if not saved:
+            # Fallback: generate a colorful 1080x1920 gradient frame via FFmpeg so it never fails
+            colors = ["0x1e90ff", "0x2ed573", "0xff4757", "0xffa502"]
+            subprocess.run([
+                "ffmpeg", "-y", "-f", "lavfi",
+                "-i", f"color=c={colors[idx % len(colors)]}:s=1080x1920:d=1",
+                "-frames:v", "1", out_path
+            ], check=True)
         img_files.append(out_path)
     return img_files
 
